@@ -36,7 +36,7 @@ function pick(obj, keys) {
 }
 
 const CUSTOMER_FIELDS = [
-  'existingCustomerId', 'connectionId', 'name', 'phoneNumber',
+  'customerId', 'connectionId', 'name', 'phoneNumber',
   'address', 'internetSpeed', 'defaultAmount', 'status',
 ];
 

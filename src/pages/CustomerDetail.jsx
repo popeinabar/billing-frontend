@@ -4,7 +4,7 @@ import { api } from '../api';
 
 const INITIAL = {
   name: '', phoneNumber: '', address: '',
-  internetSpeed: '', connectionId: '', existingCustomerId: '',
+  internetSpeed: '', connectionId: '', customerId: '',
   defaultAmount: '', status: 'ACTIVE',
 };
 
@@ -72,6 +72,7 @@ export default function CustomerDetail() {
         <div className="bg-white border border-[#c4c5d5] rounded-2xl p-4 md:p-6 mb-6">
           <h2 className="text-[#1a1b22] font-bold text-lg mb-4">Customer Information</h2>
           <div className="flex flex-col gap-4">
+            <Field label="Customer ID" name="customerId" value={form.customerId} onChange={handleChange} required placeholder="e.g. CUST-001" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Full Name" name="name" value={form.name} onChange={handleChange} required />
               <Field label="Phone Number" name="phoneNumber" value={form.phoneNumber} onChange={handleChange} required />
@@ -98,7 +99,6 @@ export default function CustomerDetail() {
               <Field label="Connection ID" name="connectionId" value={form.connectionId} onChange={handleChange} required />
               <Field label="Internet Speed" name="internetSpeed" value={form.internetSpeed} onChange={handleChange} required placeholder="e.g. 100 Mbps" />
             </div>
-            <Field label="Existing Customer ID" name="existingCustomerId" value={form.existingCustomerId} onChange={handleChange} />
           </div>
         </div>
 

@@ -125,8 +125,7 @@ export default function NewInvoice() {
                 <div className="grid grid-cols-2 gap-x-6 gap-y-2">
                   {[
                     ['Name', selectedCustomer.name],
-                    ['System ID', selectedCustomer.customerId],
-                    ['Existing Customer ID', selectedCustomer.existingCustomerId],
+                    ['Customer ID', selectedCustomer.customerId],
                     ['Phone', selectedCustomer.phoneNumber],
                     ['Connection ID', selectedCustomer.connectionId],
                     ['Internet Speed', selectedCustomer.internetSpeed],
