@@ -12,7 +12,7 @@ async function req(path, options = {}) {
     },
     ...options,
   });
-  if (res.status === 401) {
+  if (res.status === 401 || res.status === 403) {
     clearToken();
     window.location.href = '/login';
     return;
