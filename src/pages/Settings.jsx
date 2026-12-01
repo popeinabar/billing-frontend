@@ -49,12 +49,23 @@ export default function Settings() {
       setLogoError('Choose an image that is 10 MB or smaller.');
       return;
     }
+    if (isNew || logoPreview?.file) {
+      setLogoPreview({ file });
+      return;
+    }
+    await uploadLogo(file);
+  }
+
+  async function uploadLogo(file) {
+    setLogoError('');
     setLogoUploading(true);
     try {
       const data = await api.uploadCompanyLogo(file);
       if (data) setLogoPreview({ path: data.logoPath });
+      return Boolean(data);
     } catch (err) {
       setLogoError(err.message);
+      return false;
     } finally {
       setLogoUploading(false);
     }
@@ -69,12 +80,23 @@ export default function Settings() {
       setQrError('Choose an image that is 10 MB or smaller.');
       return;
     }
+    if (isNew || qrPreview?.file) {
+      setQrPreview({ file });
+      return;
+    }
+    await uploadQr(file);
+  }
+
+  async function uploadQr(file) {
+    setQrError('');
     setQrUploading(true);
     try {
       const data = await api.uploadCompanyQr(file);
       if (data) setQrPreview({ path: data.qrCodePath });
+      return Boolean(data);
     } catch (err) {
       setQrError(err.message);
+      return false;
     } finally {
       setQrUploading(false);
     }
@@ -82,6 +104,7 @@ export default function Settings() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (saving || logoUploading || qrUploading) return;
     setSaving(true);
     setError('');
     setSuccess('');
@@ -93,9 +116,22 @@ export default function Settings() {
       } else {
         saved = await api.updateCompany(form);
       }
-      if (saved?.logoPath) setLogoPreview({ path: saved.logoPath });
-      if (saved?.qrCodePath) setQrPreview({ path: saved.qrCodePath });
-      setSuccess('Company details saved successfully.');
+      if (!saved) return;
+      if (saved.logoPath && !logoPreview?.file) setLogoPreview({ path: saved.logoPath });
+      if (saved.qrCodePath && !qrPreview?.file) setQrPreview({ path: saved.qrCodePath });
+
+      const logoSaved = logoPreview?.file
+        ? await uploadLogo(logoPreview.file)
+        : true;
+      const qrSaved = qrPreview?.file
+        ? await uploadQr(qrPreview.file)
+        : true;
+
+      if (logoSaved && qrSaved) {
+        setSuccess('Company details saved successfully.');
+      } else {
+        setError('Company details were saved. Check the image errors and click Save Changes to retry.');
+      }
     } catch (err) {
       setError(err.message || 'Failed to save.');
     } finally {
@@ -138,11 +174,12 @@ export default function Settings() {
         </Section>
 
         <Section title="Assets">
-          <p className="text-xs text-[#444653]">Images are uploaded immediately on selection. Max 10 MB, PNG/JPG only.</p>
+          <p className="text-xs text-[#444653]">{(isNew || logoPreview?.file || qrPreview?.file) ? 'Selected images are uploaded when you save.' : 'New images are uploaded on selection.'} Max 10 MB, PNG/JPG only.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <UploadField
               label="Company Logo"
               preview={logoPreview}
+              disabled={saving || logoUploading || qrUploading}
               uploading={logoUploading}
               uploadError={logoError}
               onChange={handleLogoUpload}
@@ -152,6 +189,7 @@ export default function Settings() {
             <UploadField
               label="QR Code (Payment)"
               preview={qrPreview}
+              disabled={saving || logoUploading || qrUploading}
               uploading={qrUploading}
               uploadError={qrError}
               onChange={handleQrUpload}
@@ -174,7 +212,7 @@ export default function Settings() {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || logoUploading || qrUploading}
             className="flex items-center gap-2 bg-[#1e40af] text-white px-6 py-3 rounded-xl font-bold hover:bg-[#1d3a9e] transition-colors disabled:opacity-60"
           >
             {saving ? 'Saving...' : 'Save Changes'}
@@ -194,11 +232,17 @@ function Section({ title, children }) {
   );
 }
 
-function UploadField({ label, preview, uploading, uploadError, onChange, onClear, hint }) {
+function UploadField({ label, preview, uploading, uploadError, onChange, onClear, hint, disabled }) {
   const [imageUrl, setImageUrl] = useState(null);
   useEffect(() => {
     setImageUrl(null);
     if (!preview) return;
+
+    if (preview.file) {
+      const url = URL.createObjectURL(preview.file);
+      setImageUrl(url);
+      return () => URL.revokeObjectURL(url);
+    }
 
     const controller = new AbortController();
     let url;
@@ -239,12 +283,12 @@ function UploadField({ label, preview, uploading, uploadError, onChange, onClear
             <span className="text-[10px] text-[#999]">{hint}</span>
           </div>
         )}
-        <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={onChange} />
+        <input type="file" accept="image/png,image/jpeg" className="hidden" disabled={disabled} onChange={onChange} />
       </label>
       {uploadError && <p className="mt-1 text-xs text-red-600">{uploadError}</p>}
       {preview && !uploading && (
-        <button type="button" onClick={onClear} className="mt-1 text-xs text-red-500 hover:underline">
-          Remove image
+        <button type="button" disabled={disabled} onClick={onClear} className="mt-1 text-xs text-red-500 hover:underline">
+          {preview.file ? 'Remove selected image' : 'Remove image'}
         </button>
       )}
     </div>
