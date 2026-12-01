@@ -21,12 +21,17 @@ export default function Settings() {
   const [isNew, setIsNew] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
+  const [validationErrors, setValidationErrors] = useState([]);
 
   useEffect(() => {
     api.getCompany()
       .then(data => {
         if (data) {
-          setForm(f => ({ ...f, ...data }));
+          setForm(f => ({
+            ...f,
+            ...data,
+            phoneNumber: (data.phoneNumber ?? '').replace(/[+()\s-]/g, ''),
+          }));
           if (data.logoPath) setLogoPreview({ path: data.logoPath });
           if (data.qrCodePath) setQrPreview({ path: data.qrCodePath });
         }
@@ -107,6 +112,7 @@ export default function Settings() {
     if (saving || logoUploading || qrUploading) return;
     setSaving(true);
     setError('');
+    setValidationErrors([]);
     setSuccess('');
     try {
       let saved;
@@ -134,6 +140,7 @@ export default function Settings() {
       }
     } catch (err) {
       setError(err.message || 'Failed to save.');
+      setValidationErrors(Object.values(err.validationErrors ?? {}));
     } finally {
       setSaving(false);
     }
@@ -151,7 +158,16 @@ export default function Settings() {
       </div>
 
       {success && <div className="bg-[#d1fae5] text-[#065f46] px-4 py-3 rounded-xl mb-4 text-sm font-semibold">{success}</div>}
-      {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-4 text-sm">{error}</div>}
+      {error && (
+        <div role="alert" className="bg-red-50 text-red-700 px-4 py-3 rounded-xl text-sm">
+          {error}
+          {validationErrors.length > 0 && (
+            <ul className="mt-2 list-disc pl-5">
+              {validationErrors.map(message => <li key={message}>{message}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
         <Section title="Company Info">
@@ -160,7 +176,17 @@ export default function Settings() {
           <Field label="PAN Number" name="panNumber" value={form.panNumber} onChange={handleChange} required />
           <Field label="Address" name="address" value={form.address} onChange={handleChange} required textarea />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Phone Number" name="phoneNumber" value={form.phoneNumber} onChange={handleChange} required />
+            <Field
+              label="Phone Number"
+              name="phoneNumber"
+              type="tel"
+              inputMode="numeric"
+              pattern="[0-9]{7,20}"
+              hint="Enter 7 to 20 digits only."
+              value={form.phoneNumber}
+              onChange={handleChange}
+              required
+            />
             <Field label="Email" name="email" type="email" value={form.email} onChange={handleChange} required />
           </div>
           <Field label="Website" name="website" value={form.website} onChange={handleChange} />
@@ -295,7 +321,7 @@ function UploadField({ label, preview, uploading, uploadError, onChange, onClear
   );
 }
 
-function Field({ label, name, value, onChange, required, type = 'text', textarea, placeholder }) {
+function Field({ label, name, value, onChange, required, type = 'text', textarea, placeholder, inputMode, pattern, hint }) {
   const cls = "w-full px-4 py-3 border border-[#c4c5d5] rounded-xl bg-white text-[#1a1b22] placeholder-[#999] focus:outline-none focus:border-[#1e40af] text-sm";
   return (
     <div>
@@ -311,8 +337,11 @@ function Field({ label, name, value, onChange, required, type = 'text', textarea
         <input
           name={name} value={value} onChange={onChange} required={required}
           type={type} placeholder={placeholder} className={cls}
+          inputMode={inputMode} pattern={pattern} title={hint}
+          aria-describedby={hint ? `${name}-hint` : undefined}
         />
       )}
+      {hint && <p id={`${name}-hint`} className="mt-1 text-xs text-[#444653]">{hint}</p>}
     </div>
   );
 }
