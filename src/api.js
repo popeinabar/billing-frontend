@@ -2,13 +2,13 @@ import { getToken, clearToken } from './auth';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
-async function req(path, options = {}) {
+async function req(path, { headers, ...options } = {}, readBody = response => response.json()) {
   const token = getToken();
   const res = await fetch(BASE + path, {
     headers: {
-      'Content-Type': 'application/json',
+      ...(!(options.body instanceof FormData) && { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
+      ...headers,
     },
     ...options,
   });
@@ -19,10 +19,16 @@ async function req(path, options = {}) {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || `HTTP ${res.status}`);
+    throw new Error(err.message || (res.status === 413 ? 'Upload is too large.' : `HTTP ${res.status}`));
   }
   if (res.status === 204) return null;
-  return res.json();
+  return readBody(res);
+}
+
+function uploadCompanyImage(path, file) {
+  const body = new FormData();
+  body.append('file', file);
+  return req(path, { method: 'POST', body });
 }
 
 const NUMERIC_FIELDS = new Set(['defaultAmount', 'amount', 'gstPercentage']);
@@ -84,6 +90,13 @@ export const api = {
   },
 
   // Company
+  uploadCompanyLogo: file => uploadCompanyImage('/company/logo', file),
+  uploadCompanyQr: file => uploadCompanyImage('/company/qr', file),
+  getCompanyImage: (path, signal) => req(
+    `/company/image?path=${encodeURIComponent(path)}`,
+    { signal },
+    response => response.blob(),
+  ),
   getCompany: () => req('/company'),
   createCompany: (data) => req('/company', { method: 'POST', body: JSON.stringify(pick(data, COMPANY_FIELDS)) }),
   updateCompany: (data) => req('/company', { method: 'PUT', body: JSON.stringify(pick(data, COMPANY_FIELDS)) }),

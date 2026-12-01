@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+
 export default function Settings() {
   const [form, setForm] = useState({
     companyName: '', gstNumber: '', panNumber: '', address: '',
@@ -25,8 +27,8 @@ export default function Settings() {
       .then(data => {
         if (data) {
           setForm(f => ({ ...f, ...data }));
-          if (data.logoPath) setLogoPreview(`/api/company/image?path=${encodeURIComponent(data.logoPath)}`);
-          if (data.qrCodePath) setQrPreview(`/api/company/image?path=${encodeURIComponent(data.qrCodePath)}`);
+          if (data.logoPath) setLogoPreview({ path: data.logoPath });
+          if (data.qrCodePath) setQrPreview({ path: data.qrCodePath });
         }
       })
       .catch(() => setIsNew(true))
@@ -41,19 +43,18 @@ export default function Settings() {
   async function handleLogoUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
+    e.target.value = '';
     setLogoError('');
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setLogoError('Choose an image that is 10 MB or smaller.');
+      return;
+    }
     setLogoUploading(true);
-    setLogoPreview(URL.createObjectURL(file));
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch('/api/company/logo', { method: 'POST', body: formData });
-      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.message || 'Upload failed'); }
-      const data = await res.json();
-      setLogoPreview(`/api/company/image?path=${encodeURIComponent(data.logoPath)}`);
+      const data = await api.uploadCompanyLogo(file);
+      if (data) setLogoPreview({ path: data.logoPath });
     } catch (err) {
       setLogoError(err.message);
-      setLogoPreview(null);
     } finally {
       setLogoUploading(false);
     }
@@ -62,19 +63,18 @@ export default function Settings() {
   async function handleQrUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
+    e.target.value = '';
     setQrError('');
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setQrError('Choose an image that is 10 MB or smaller.');
+      return;
+    }
     setQrUploading(true);
-    setQrPreview(URL.createObjectURL(file));
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch('/api/company/qr', { method: 'POST', body: formData });
-      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.message || 'Upload failed'); }
-      const data = await res.json();
-      setQrPreview(`/api/company/image?path=${encodeURIComponent(data.qrCodePath)}`);
+      const data = await api.uploadCompanyQr(file);
+      if (data) setQrPreview({ path: data.qrCodePath });
     } catch (err) {
       setQrError(err.message);
-      setQrPreview(null);
     } finally {
       setQrUploading(false);
     }
@@ -93,8 +93,8 @@ export default function Settings() {
       } else {
         saved = await api.updateCompany(form);
       }
-      if (saved?.logoPath) setLogoPreview(`/api/company/image?path=${encodeURIComponent(saved.logoPath)}`);
-      if (saved?.qrCodePath) setQrPreview(`/api/company/image?path=${encodeURIComponent(saved.qrCodePath)}`);
+      if (saved?.logoPath) setLogoPreview({ path: saved.logoPath });
+      if (saved?.qrCodePath) setQrPreview({ path: saved.qrCodePath });
       setSuccess('Company details saved successfully.');
     } catch (err) {
       setError(err.message || 'Failed to save.');
@@ -138,7 +138,7 @@ export default function Settings() {
         </Section>
 
         <Section title="Assets">
-          <p className="text-xs text-[#444653]">Images are uploaded immediately on selection. Max 5 MB, PNG/JPG only.</p>
+          <p className="text-xs text-[#444653]">Images are uploaded immediately on selection. Max 10 MB, PNG/JPG only.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <UploadField
               label="Company Logo"
@@ -195,6 +195,26 @@ function Section({ title, children }) {
 }
 
 function UploadField({ label, preview, uploading, uploadError, onChange, onClear, hint }) {
+  const [imageUrl, setImageUrl] = useState(null);
+  useEffect(() => {
+    setImageUrl(null);
+    if (!preview) return;
+
+    const controller = new AbortController();
+    let url;
+    api.getCompanyImage(preview.path, controller.signal)
+      .then(blob => {
+        if (!blob || controller.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        setImageUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [preview]);
+
   return (
     <div>
       <label className="block text-xs font-semibold text-[#444653] tracking-[0.6px] uppercase mb-1">
@@ -208,8 +228,8 @@ function UploadField({ label, preview, uploading, uploadError, onChange, onClear
             <div className="w-6 h-6 border-2 border-[#1e40af] border-t-transparent rounded-full animate-spin" />
             <span className="text-xs">Uploading...</span>
           </div>
-        ) : preview ? (
-          <img src={preview} alt={label} className="h-28 w-full object-contain p-2 rounded-xl" />
+        ) : imageUrl ? (
+          <img src={imageUrl} alt={label} className="h-28 w-full object-contain p-2 rounded-xl" />
         ) : (
           <div className="flex flex-col items-center gap-1 text-[#444653]">
             <svg className="w-8 h-8 text-[#c4c5d5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
