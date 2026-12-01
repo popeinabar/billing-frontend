@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 
 export default function NewInvoice() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [customers, setCustomers] = useState([]);
+  const initialCustomerId = useRef(searchParams.get('customerId') || '');
+  const [customers, setCustomers] = useState(null);
+  const [hasCompany, setHasCompany] = useState(null);
+  const [setupError, setSetupError] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [form, setForm] = useState({
-    customerId: searchParams.get('customerId') || '',
+    customerId: initialCustomerId.current,
     dueDate: '',
     billingStartDate: '',
     billingEndDate: '',
@@ -20,20 +23,39 @@ export default function NewInvoice() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api.getCustomers().then(list => {
-      setCustomers(list);
-      const preselected = searchParams.get('customerId');
-      if (preselected) {
-        const found = list.find(c => c.customerId === preselected);
-        if (found) {
-          setSelectedCustomer(found);
-          if (found.defaultAmount) {
-            setForm(f => ({ ...f, amount: String(found.defaultAmount) }));
-          }
-        }
-      }
-    }).catch(() => {});
+    let active = true;
+
+    api.getCompany()
+      .then(company => {
+        if (active && company !== undefined) setHasCompany(Boolean(company));
+      })
+      .catch(err => {
+        if (!active) return;
+        if (err.status === 404) setHasCompany(false);
+        else setSetupError(true);
+      });
+
+    api.getCustomers()
+      .then(list => {
+        if (!active || !list) return;
+        setCustomers(list);
+        const found = list.find(c => c.customerId === initialCustomerId.current);
+        if (found) setSelectedCustomer(found);
+        setForm(f => ({
+          ...f,
+          customerId: found?.customerId ?? '',
+          amount: found?.defaultAmount ? String(found.defaultAmount) : f.amount,
+        }));
+      })
+      .catch(() => {
+        if (active) setSetupError(true);
+      });
+
+    return () => { active = false; };
   }, []);
+
+  const missingCustomers = customers?.length === 0;
+  const canCreateInvoice = hasCompany === true && customers?.length > 0 && !setupError;
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -61,10 +83,11 @@ export default function NewInvoice() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!canCreateInvoice || saving) return;
     setSaving(true);
     setError('');
     try {
-      const inv = await api.createInvoice(form);
+      await api.createInvoice(form);
       navigate('/invoices');
     } catch (err) {
       setError(err.message || 'Failed to create invoice.');
@@ -84,6 +107,24 @@ export default function NewInvoice() {
 
       {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-4 text-sm">{error}</div>}
 
+      {(hasCompany === false || missingCustomers) && (
+        <div role="alert" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">You need a company profile and at least one customer to create an invoice.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {hasCompany === false && <li><Link className="font-semibold underline" to="/settings">Set up your company profile</Link></li>}
+            {missingCustomers && <li><Link className="font-semibold underline" to="/customers">Add your first customer</Link></li>}
+          </ul>
+        </div>
+      )}
+      {setupError && (
+        <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          We couldn’t check your invoice setup. Refresh this page to try again.
+        </p>
+      )}
+      {!setupError && (hasCompany === null || customers === null) && (
+        <p role="status" className="mb-4 text-sm text-[#444653]">Checking invoice setup…</p>
+      )}
+
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
         <div className="bg-white border border-[#c4c5d5] rounded-2xl p-4 md:p-6">
           <h2 className="text-[#1a1b22] font-bold text-lg mb-4">Invoice Details</h2>
@@ -97,10 +138,11 @@ export default function NewInvoice() {
                 value={form.customerId}
                 onChange={handleChange}
                 required
+                disabled={!customers?.length}
                 className="w-full px-4 py-3 border border-[#c4c5d5] rounded-xl bg-white text-[#1a1b22] focus:outline-none focus:border-[#1e40af] text-sm"
               >
                 <option value="">Select a customer...</option>
-                {customers.map(c => (
+                {customers?.map(c => (
                   <option key={c.customerId} value={c.customerId}>
                     {c.name} ({c.customerId})
                   </option>
@@ -198,7 +240,7 @@ export default function NewInvoice() {
           <button type="button" onClick={() => navigate('/invoices')} className="px-5 py-3 border border-[#c4c5d5] rounded-xl text-[#444653] font-semibold hover:bg-[#f0f0f5] transition-colors">
             Cancel
           </button>
-          <button type="submit" disabled={saving} className="bg-[#1e40af] text-white px-6 py-3 rounded-xl font-bold hover:bg-[#1d3a9e] transition-colors disabled:opacity-60">
+          <button type="submit" disabled={saving || !canCreateInvoice} className="bg-[#1e40af] text-white px-6 py-3 rounded-xl font-bold hover:bg-[#1d3a9e] transition-colors disabled:opacity-60">
             {saving ? 'Creating...' : 'Create Invoice'}
           </button>
         </div>

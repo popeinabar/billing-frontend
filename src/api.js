@@ -20,6 +20,7 @@ async function req(path, { headers, ...options } = {}, readBody = response => re
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const error = new Error(err.message || (res.status === 413 ? 'Upload is too large.' : `HTTP ${res.status}`));
+    error.status = res.status;
     error.validationErrors = err.validationErrors;
     throw error;
   }
