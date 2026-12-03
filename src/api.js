@@ -74,8 +74,11 @@ export const api = {
   getInvoicesByCustomer: (customerId) => req(`/invoices/customer/${customerId}`),
   createInvoice: (data) => req('/invoices', { method: 'POST', body: JSON.stringify(pick(data, INVOICE_FIELDS)) }),
   updateInvoiceStatus: (invoiceNumber, status) => req(`/invoices/${invoiceNumber}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-  generatePdf: (invoiceNumber) => req(`/invoices/${invoiceNumber}/generate-pdf`, { method: 'POST' }),
-  downloadPdf: (invoiceNumber) => `${BASE}/invoices/${invoiceNumber}/download?token=${getToken()}`,
+  downloadPdf: invoiceNumber => req(
+    `/invoices/${encodeURIComponent(invoiceNumber)}/download`,
+    {},
+    response => response.blob(),
+  ),
   previewInvoice: (invoiceNumber) => `${BASE}/invoices/${invoiceNumber}/preview?token=${getToken()}`,
 
   // Auth

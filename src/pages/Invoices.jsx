@@ -35,13 +35,22 @@ export default function Invoices() {
     }
   }
 
-  async function handleGeneratePdf(invoiceNumber) {
+  async function handleDownloadPdf(invoiceNumber) {
     setGenerating(invoiceNumber);
     try {
-      await api.generatePdf(invoiceNumber);
-      window.open(api.downloadPdf(invoiceNumber), '_blank');
+      const pdf = await api.downloadPdf(invoiceNumber);
+      if (!pdf) return;
+
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${invoiceNumber}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      alert('Failed to generate PDF: ' + e.message);
+      alert('Failed to download PDF: ' + e.message);
     } finally {
       setGenerating('');
     }
@@ -114,7 +123,7 @@ export default function Invoices() {
               </div>
               <div className="flex gap-4 pt-2 border-t border-[#f0f0f5]">
                 <a href={api.previewInvoice(inv.invoiceNumber)} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#1e40af]">Preview</a>
-                <button onClick={() => handleGeneratePdf(inv.invoiceNumber)} disabled={generating === inv.invoiceNumber} className="text-xs font-semibold text-[#1e40af] disabled:opacity-50">
+                <button onClick={() => handleDownloadPdf(inv.invoiceNumber)} disabled={generating === inv.invoiceNumber} className="text-xs font-semibold text-[#1e40af] disabled:opacity-50">
                   {generating === inv.invoiceNumber ? 'Generating...' : 'Download PDF'}
                 </button>
               </div>
@@ -170,7 +179,7 @@ export default function Invoices() {
                     <div className="flex gap-2 items-center">
                       <a href={api.previewInvoice(inv.invoiceNumber)} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#1e40af] hover:underline">Preview</a>
                       <span className="text-[#c4c5d5]">|</span>
-                      <button onClick={() => handleGeneratePdf(inv.invoiceNumber)} disabled={generating === inv.invoiceNumber} className="text-xs font-semibold text-[#1e40af] hover:underline disabled:opacity-50">
+                      <button onClick={() => handleDownloadPdf(inv.invoiceNumber)} disabled={generating === inv.invoiceNumber} className="text-xs font-semibold text-[#1e40af] hover:underline disabled:opacity-50">
                         {generating === inv.invoiceNumber ? 'Generating...' : 'PDF'}
                       </button>
                     </div>
