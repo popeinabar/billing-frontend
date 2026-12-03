@@ -41,7 +41,9 @@ export default function NewInvoice() {
     billingStartDate: '',
     billingEndDate: '',
     amountType: 'BEFORE_GST',
+    priceBasis: 'MONTHLY',
     monthlyAmount: '',
+    fullAmount: '',
     paymentMode: 'Online',
   });
   const [saving, setSaving] = useState(false);
@@ -90,6 +92,7 @@ export default function NewInvoice() {
       setForm(f => ({
         ...f,
         customerId: value,
+        fullAmount: '',
         monthlyAmount: found?.defaultAmount ? String(found.defaultAmount) : '',
       }));
       return;
@@ -105,13 +108,16 @@ export default function NewInvoice() {
   }
 
   const months = billingMonths(form.billingStartDate, form.billingEndDate);
-  const totalAmount = Math.round(Number(form.monthlyAmount) * months * 100) / 100;
+  const isMonthly = form.priceBasis === 'MONTHLY';
+  const totalAmount = isMonthly
+    ? Math.round(Number(form.monthlyAmount) * months * 100) / 100
+    : Number(form.fullAmount);
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!canCreateInvoice || saving) return;
     if (!months || totalAmount <= 0) {
-      setError('Choose a valid billing period and enter a monthly amount that gives a positive total.');
+      setError('Choose a valid billing period and enter an amount that gives a positive total.');
       return;
     }
     setSaving(true);
@@ -240,7 +246,21 @@ export default function NewInvoice() {
             <Field label="Due Date" name="dueDate" type="date" value={form.dueDate} onChange={handleChange} required />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Monthly Amount (Rs.)" name="monthlyAmount" type="number" min="0.01" step="0.01" value={form.monthlyAmount} onChange={handleChange} required placeholder="e.g. 500" />
+              <div>
+                <label htmlFor="priceBasis" className="block text-xs font-semibold text-[#444653] tracking-[0.6px] uppercase mb-1">Price entered as</label>
+                <select id="priceBasis" name="priceBasis" value={form.priceBasis} onChange={handleChange}
+                  className="w-full px-4 py-3 border border-[#c4c5d5] rounded-xl bg-white text-[#1a1b22] focus:outline-none focus:border-[#1e40af] text-sm">
+                  <option value="MONTHLY">One month’s cost</option>
+                  <option value="FULL_PERIOD">Full billing period cost</option>
+                </select>
+              </div>
+              <Field
+                label={isMonthly ? 'Monthly Amount (Rs.)' : 'Full Period Amount (Rs.)'}
+                name={isMonthly ? 'monthlyAmount' : 'fullAmount'}
+                type="number" min="0.01" step="0.01"
+                value={isMonthly ? form.monthlyAmount : form.fullAmount}
+                onChange={handleChange} required
+              />
               <div>
                 <label className="block text-xs font-semibold text-[#444653] tracking-[0.6px] uppercase mb-1">Amount Type <span className="text-red-500">*</span></label>
                 <select name="amountType" value={form.amountType} onChange={handleChange} required

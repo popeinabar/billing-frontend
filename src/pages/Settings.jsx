@@ -260,8 +260,10 @@ function Section({ title, children }) {
 
 function UploadField({ label, preview, uploading, uploadError, onChange, onClear, hint, disabled }) {
   const [imageUrl, setImageUrl] = useState(null);
+  const [imageError, setImageError] = useState('');
   useEffect(() => {
     setImageUrl(null);
+    setImageError('');
     if (!preview) return;
 
     if (preview.file) {
@@ -278,7 +280,12 @@ function UploadField({ label, preview, uploading, uploadError, onChange, onClear
         url = URL.createObjectURL(blob);
         setImageUrl(url);
       })
-      .catch(() => {});
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        setImageError(err.status === 404
+          ? 'The saved image is missing. Select the file again to replace it.'
+          : 'Could not load the saved image.');
+      });
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
@@ -311,7 +318,9 @@ function UploadField({ label, preview, uploading, uploadError, onChange, onClear
         )}
         <input type="file" accept="image/png,image/jpeg" className="hidden" disabled={disabled} onChange={onChange} />
       </label>
-      {uploadError && <p className="mt-1 text-xs text-red-600">{uploadError}</p>}
+      {(uploadError || imageError) && (
+        <p role="alert" className="mt-1 text-xs text-red-600">{uploadError || imageError}</p>
+      )}
       {preview && !uploading && (
         <button type="button" disabled={disabled} onClick={onClear} className="mt-1 text-xs text-red-500 hover:underline">
           {preview.file ? 'Remove selected image' : 'Remove image'}
