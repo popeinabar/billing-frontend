@@ -2,6 +2,31 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 
+const DAY_MS = 86_400_000;
+
+function billingBoundary(start, months) {
+  const boundary = new Date(start);
+  const day = boundary.getUTCDate();
+  boundary.setUTCDate(1);
+  boundary.setUTCMonth(boundary.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(boundary.getUTCFullYear(), boundary.getUTCMonth() + 1, 0)).getUTCDate();
+  boundary.setUTCDate(Math.min(day, lastDay));
+  return boundary;
+}
+
+function billingMonths(startDate, endDate) {
+  if (!startDate || !endDate || endDate < startDate) return 0;
+
+  const start = new Date(startDate);
+  const end = new Date(new Date(endDate).getTime() + DAY_MS);
+  let months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12
+    + end.getUTCMonth() - start.getUTCMonth();
+  if (billingBoundary(start, months) > end) months -= 1;
+  const periodStart = billingBoundary(start, months);
+  const periodEnd = billingBoundary(start, months + 1);
+  return months + (end - periodStart) / (periodEnd - periodStart);
+}
+
 export default function NewInvoice() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -16,7 +41,7 @@ export default function NewInvoice() {
     billingStartDate: '',
     billingEndDate: '',
     amountType: 'BEFORE_GST',
-    amount: '',
+    monthlyAmount: '',
     paymentMode: 'Online',
   });
   const [saving, setSaving] = useState(false);
@@ -44,7 +69,7 @@ export default function NewInvoice() {
         setForm(f => ({
           ...f,
           customerId: found?.customerId ?? '',
-          amount: found?.defaultAmount ? String(found.defaultAmount) : f.amount,
+          monthlyAmount: found?.defaultAmount ? String(found.defaultAmount) : f.monthlyAmount,
         }));
       })
       .catch(() => {
@@ -65,7 +90,7 @@ export default function NewInvoice() {
       setForm(f => ({
         ...f,
         customerId: value,
-        amount: found?.defaultAmount ? String(found.defaultAmount) : f.amount,
+        monthlyAmount: found?.defaultAmount ? String(found.defaultAmount) : '',
       }));
       return;
     }
@@ -74,20 +99,25 @@ export default function NewInvoice() {
 
   function applyMonthShortcut(months) {
     if (!form.billingStartDate) return;
-    const start = new Date(form.billingStartDate);
-    const end = new Date(start);
-    end.setMonth(end.getMonth() + months);
-    end.setDate(end.getDate() - 1);
-    setForm(f => ({ ...f, billingEndDate: end.toISOString().split('T')[0] }));
+    const boundary = billingBoundary(new Date(form.billingStartDate), months);
+    const endDate = new Date(boundary.getTime() - DAY_MS).toISOString().slice(0, 10);
+    setForm(f => ({ ...f, billingEndDate: endDate }));
   }
+
+  const months = billingMonths(form.billingStartDate, form.billingEndDate);
+  const totalAmount = Math.round(Number(form.monthlyAmount) * months * 100) / 100;
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!canCreateInvoice || saving) return;
+    if (!months || totalAmount <= 0) {
+      setError('Choose a valid billing period and enter a monthly amount that gives a positive total.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      await api.createInvoice(form);
+      await api.createInvoice({ ...form, amount: totalAmount });
       navigate('/invoices');
     } catch (err) {
       setError(err.message || 'Failed to create invoice.');
@@ -210,7 +240,7 @@ export default function NewInvoice() {
             <Field label="Due Date" name="dueDate" type="date" value={form.dueDate} onChange={handleChange} required />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Amount (Rs.)" name="amount" type="number" value={form.amount} onChange={handleChange} required placeholder="e.g. 500" />
+              <Field label="Monthly Amount (Rs.)" name="monthlyAmount" type="number" min="0.01" step="0.01" value={form.monthlyAmount} onChange={handleChange} required placeholder="e.g. 500" />
               <div>
                 <label className="block text-xs font-semibold text-[#444653] tracking-[0.6px] uppercase mb-1">Amount Type <span className="text-red-500">*</span></label>
                 <select name="amountType" value={form.amountType} onChange={handleChange} required
@@ -220,6 +250,12 @@ export default function NewInvoice() {
                 </select>
               </div>
             </div>
+
+            {months > 0 && totalAmount > 0 && (
+              <p className="text-sm font-semibold text-[#444653]">
+                Billing period amount {form.amountType === 'INCLUDING_GST' ? 'including GST' : 'before GST'}: Rs. {totalAmount.toFixed(2)}
+              </p>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-[#444653] tracking-[0.6px] uppercase mb-1">
@@ -249,7 +285,7 @@ export default function NewInvoice() {
   );
 }
 
-function Field({ label, name, value, onChange, required, type = 'text', placeholder }) {
+function Field({ label, name, value, onChange, required, type = 'text', placeholder, min, step }) {
   return (
     <div>
       <label className="block text-xs font-semibold text-[#444653] tracking-[0.6px] uppercase mb-1">
@@ -257,7 +293,7 @@ function Field({ label, name, value, onChange, required, type = 'text', placehol
       </label>
       <input
         name={name} value={value} onChange={onChange} required={required}
-        type={type} placeholder={placeholder}
+        type={type} placeholder={placeholder} min={min} step={step}
         className="w-full px-4 py-3 border border-[#c4c5d5] rounded-xl bg-white text-[#1a1b22] placeholder-[#999] focus:outline-none focus:border-[#1e40af] text-sm"
       />
     </div>
